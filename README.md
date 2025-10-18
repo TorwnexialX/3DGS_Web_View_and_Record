@@ -12,7 +12,8 @@ Forked and refined from [Kevin Kwok’s original](https://github.com/antimatter1
 | ------------------- | ----------------------------------------------------------- |
 | **W A S D**         | Move forward / left / back / right                          |
 | **Shift + W / S**   | Fly up / down                                               |
-| **↑ ↓ ← →**         | Tilt up/down, pan left/right                                |
+| **↑ ↓**             | Tilt up/down                                                |
+| **← →**             | Anti-clockwise/clockwise rotation                           |
 | **Q / E**           | Roll counter-clockwise / clockwise                          |
 | **C**               | Save current camera pose                                    |
 | **U**               | Snap camera up-vector to the nearest world axis (X, Y or Z) |

@@ -858,16 +858,16 @@ async function main() {
     let carousel = true;
     const params = new URLSearchParams(location.search);
     
-    // Initialize the camera list file
-    fetch('./cameras.jsonl')
-        .then(r => r.text())
-        .then(txt => {
-            savedCams = txt.split('\n')
-                        .filter(l => l.trim())
-                        .map(l => JSON.parse(l));
-            renderCamList();
-        })
-        .catch(() => { /* 文件不存在就留空列表 */ });
+    // // Initialize the camera list file
+    // fetch('./cameras.jsonl')
+    //     .then(r => r.text())
+    //     .then(txt => {
+    //         savedCams = txt.split('\n')
+    //                     .filter(l => l.trim())
+    //                     .map(l => JSON.parse(l));
+    //         renderCamList();
+    //     })
+    //     .catch(() => { /* 文件不存在就留空列表 */ });
     
     try {
         viewMatrix = JSON.parse(decodeURIComponent(location.hash.slice(1)));
