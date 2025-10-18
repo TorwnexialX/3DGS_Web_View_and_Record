@@ -1057,6 +1057,36 @@ async function main() {
         updateDlBtnColor();
     });
     
+    // import 按钮
+    document.getElementById('importBtn').addEventListener('click', async () => {
+        // 创建隐藏的文件选择器
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.jsonl';
+        inp.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const txt = await file.text();
+            // 逐行解析
+            const imported = txt.split('\n')
+                                .filter(l => l.trim())
+                                .map(l => JSON.parse(l));
+            // 避免 id 重复：若冲突，加时间戳后缀
+            const existIds = new Set(savedCams.map(c => c.id));
+            imported.forEach(cam => {
+            if (existIds.has(cam.id)) {
+                cam.id = cam.id + '_' + Date.now().toString(36); // 生成唯一后缀
+            }
+            savedCams.push(cam);
+            existIds.add(cam.id);
+            });
+            dirty = true;
+            updateDlBtnColor();
+            renderCamList();
+        };
+        inp.click(); // 弹出选择框
+    });
+    
     window.addEventListener("keydown", (e) => {
         // if (document.activeElement != document.body) return;
         carousel = false;
@@ -1405,9 +1435,21 @@ async function main() {
 
         if (activeKeys.includes("KeyD"))
             inv = translate4(inv, 0.03, 0, 0);
-
-        if (activeKeys.includes("KeyQ")) inv = rotate4(inv, -0.01, 0, 1, 0);
-        if (activeKeys.includes("KeyE")) inv = rotate4(inv, 0.01, 0, 1, 0);
+        if (activeKeys.includes("KeyQ")){
+            if (shiftKey) {
+                inv = rotate4(inv, -0.01, 0, 0, 1)
+            } else {
+                inv = rotate4(inv, -0.01, 0, 1, 0);
+            }
+        }
+        if (activeKeys.includes("KeyE")){
+            if (shiftKey) {
+                inv = rotate4(inv, 0.01, 0, 0, 1);
+            } else {
+                inv = rotate4(inv, 0.01, 0, 0, 1);
+            }
+        }
+        
         if (activeKeys.includes("ArrowRight")) inv = rotate4(inv, 0.01, 0, 0, 1);
         if (activeKeys.includes("ArrowLeft")) inv = rotate4(inv, -0.01, 0, 0, 1);
         if (activeKeys.includes("ArrowUp")) inv = rotate4(inv, 0.005, 1, 0, 0);
