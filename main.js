@@ -155,9 +155,9 @@ let cameras = [
     },
 ];
 
-let savedCams = [];          // 运行时内存里的相机数组
+let savedCams = [];          // camera info list
 const camUL = document.getElementById('camUL');
-let dirty = false;   // 标记 cameras 是否被改动过
+let dirty = false;   // whether `savedCams` is changed
 
 let camera = cameras[0];
 
@@ -672,7 +672,7 @@ function renderCamList() {
     };
     li.onclick = (e) => {
       if (e.target.classList.contains('del')) return;
-      camera = cam;               // 切到该相机
+      camera = cam;              
       viewMatrix = getViewMatrix(cam);
       carousel = false;
     };
@@ -699,16 +699,16 @@ function renderCamList() {
 }
 
 
-// 根据dirty状态更新下载按钮颜色
+// Update the color of Download button when the `savedCams` is dirty
 function updateDlBtnColor() {
   const btn = document.getElementById('dlBtn');
   if (!btn) return;
-  btn.style.setProperty('--btn-bg', dirty ? '#b7f7ba' : '#eee');   // 高亮/暗
+  btn.style.setProperty('--btn-bg', dirty ? '#b7f7ba' : '#eee');   // light/dark
   btn.style.setProperty('--btn-fg', dirty ? '#000' : '#555');
 }
 
 
-// 用于调整up vector用的工具函数
+// Tool funcs to snap camera up-vector to the nearest world axis
 function vec3Cross(a, b) {
   return [
     a[1] * b[2] - a[2] * b[1],
@@ -724,13 +724,13 @@ function vec3Norm(v) {
 }
 
 
-// 读取camera信息到面板
+// Load camera info to the upper right panel
 function updateCamPanel() {
   const inv = invert4(viewMatrix); // world→camera
   document.getElementById('posX').value = inv[12].toFixed(3);
   document.getElementById('posY').value = inv[13].toFixed(3);
   document.getElementById('posZ').value = inv[14].toFixed(3);
-  // 旋转部分（camera→world 的 3×3 转置）
+  // rotation
   const ids = ['r00','r01','r02','r10','r11','r12','r20','r21','r22'];
   const mat = [inv[0],inv[4],inv[8], inv[1],inv[5],inv[9], inv[2],inv[6],inv[10]];
   ids.forEach((id,i)=> document.getElementById(id).value = mat[i].toFixed(3));
@@ -752,12 +752,11 @@ function applyCamPanel() {
     +document.getElementById('r20').value, +document.getElementById('r21').value, +document.getElementById('r22').value
   ];
 
-  // 正确的 column-major 4×4
   const camToWorld = [
-    rot[0], rot[3], rot[6], 0,   // 第 1 列
-    rot[1], rot[4], rot[7], 0,   // 第 2 列
-    rot[2], rot[5], rot[8], 0,   // 第 3 列
-    pos[0], pos[1], pos[2], 1    // 第 4 列
+    rot[0], rot[3], rot[6], 0,   
+    rot[1], rot[4], rot[7], 0,   
+    rot[2], rot[5], rot[8], 0,   
+    pos[0], pos[1], pos[2], 1    
   ];
 
   viewMatrix = invert4(camToWorld);
@@ -857,17 +856,6 @@ let viewMatrix = defaultViewMatrix;
 async function main() {
     let carousel = true;
     const params = new URLSearchParams(location.search);
-    
-    // // Initialize the camera list file
-    // fetch('./cameras.jsonl')
-    //     .then(r => r.text())
-    //     .then(txt => {
-    //         savedCams = txt.split('\n')
-    //                     .filter(l => l.trim())
-    //                     .map(l => JSON.parse(l));
-    //         renderCamList();
-    //     })
-    //     .catch(() => { /* 文件不存在就留空列表 */ });
     
     try {
         viewMatrix = JSON.parse(decodeURIComponent(location.hash.slice(1)));
@@ -1050,14 +1038,14 @@ async function main() {
     let activeKeys = [];
     let currentCameraIndex = 0;
 
-    // 关闭窗口触发下载
+    // Warning if savedCams is changed and the user hasn't download it yet
     window.addEventListener('beforeunload', (e) => {
-        if (!dirty) return;          // 无改动直接放行
-        e.preventDefault();          // 现代浏览器必需
-        e.returnValue = '';          // 旧浏览器兼容
+        if (!dirty) return;          
+        e.preventDefault();          
+        e.returnValue = '';          
     });
 
-    // 保存按钮
+    // Download button
     document.getElementById('dlBtn').addEventListener('click', () => {
         const blob = new Blob(
             [savedCams.map(c => JSON.stringify(c)).join('\n') + '\n'],
@@ -1073,9 +1061,9 @@ async function main() {
         updateDlBtnColor();
     });
 
-    // import 按钮
+    // import button
     document.getElementById('importBtn').addEventListener('click', async () => {
-        // 创建隐藏的文件选择器
+        // File selector
         const inp = document.createElement('input');
         inp.type = 'file';
         inp.accept = '.jsonl';
@@ -1083,15 +1071,15 @@ async function main() {
             const file = e.target.files[0];
             if (!file) return;
             const txt = await file.text();
-            // 逐行解析
+            // line-wise parse
             const imported = txt.split('\n')
                                 .filter(l => l.trim())
                                 .map(l => JSON.parse(l));
-            // 避免 id 重复：若冲突，加时间戳后缀
+            // avoid id conflicts
             const existIds = new Set(savedCams.map(c => c.id));
             imported.forEach(cam => {
             if (existIds.has(cam.id)) {
-                cam.id = cam.id + '_' + Date.now().toString(36); // 生成唯一后缀
+                cam.id = cam.id + '_' + Date.now().toString(36); // unique suffix
             }
             savedCams.push(cam);
             existIds.add(cam.id);
@@ -1100,7 +1088,7 @@ async function main() {
             updateDlBtnColor();
             renderCamList();
         };
-        inp.click(); // 弹出选择框
+        inp.click(); 
     });
     
     window.addEventListener("keydown", (e) => {
@@ -1138,10 +1126,10 @@ async function main() {
                         + '_' + String(now.getHours()).padStart(2,'0')
                         + String(now.getMinutes()).padStart(2,'0')
                         + String(now.getSeconds()).padStart(2,'0');
-            // 从当前 viewMatrix 反算 position & rotation
+            // viewMatrix → position & rotation
             const inv = invert4(viewMatrix);
             const pos = [inv[12], inv[13], inv[14]];
-            const rot3x3 = [  // 取左上 3×3 再转置（viewMatrix 是 world→camera）
+            const rot3x3 = [  
                 inv[0], inv[4], inv[8],
                 inv[1], inv[5], inv[9],
                 inv[2], inv[6], inv[10],
@@ -1163,35 +1151,35 @@ async function main() {
             dirty = true;
             updateDlBtnColor();
             renderCamList();
-        } else if (e.code === 'KeyU') {           // 按 U 对齐 up
+        } else if (e.code === 'KeyU') {           // snap up vec to the nearest world axis
             const inv     = invert4(viewMatrix);  // world→camera
             const pos     = [inv[12], inv[13], inv[14]];
-            let   up      = [inv[4], inv[5], inv[6]]; // 当前相机 up（已归一）
-            // 1. 找绝对值最大轴
+            let   up      = [inv[4], inv[5], inv[6]]; // up vec
+            // 1. find the dim with max abs of up vec
             const ax = Math.abs(up[0]), ay = Math.abs(up[1]), az = Math.abs(up[2]);
             let newUp;
             if (ax >= ay && ax >= az) newUp = [Math.sign(up[0]), 0, 0];
             else if (ay >= az)       newUp = [0, Math.sign(up[1]), 0];
             else                     newUp = [0, 0, Math.sign(up[2])];
 
-            // 2. 构造新基：forward 粗略沿原 -Z（可改），right = forward × up
-            let roughFwd = [inv[8], inv[9], inv[10]]; // 原 forward 反方向
+            // 2. right = forward × up
+            let roughFwd = [inv[8], inv[9], inv[10]];
             let newRight = vec3Cross(roughFwd, newUp);
-            if (vec3Len(newRight) < 1e-6) { // 平行时 fallback
+            if (vec3Len(newRight) < 1e-6) {
                 roughFwd = [1, 0, 0];
                 newRight = vec3Cross(roughFwd, newUp);
             }
             newRight = vec3Norm(newRight);
-            const newFwd = vec3Cross(newUp, newRight); // 确保三轴正交
+            const newFwd = vec3Cross(newUp, newRight);
 
-            // 3. 拼成 world→camera 旋转矩阵（4×4）
+            // 3. world→camera RotMax
             const newRot4 = [
                 newRight[0], newRight[1], newRight[2], 0,
                 newUp[0],    newUp[1],    newUp[2],    0,
                 newFwd[0],   newFwd[1],   newFwd[2],   0,
                 pos[0],      pos[1],      pos[2],      1
             ];
-            // 4. 位置保持，求逆得到 camera→world（即 viewMatrix）
+            // 4. get view matrix
             const newCamToWorld = invert4(newRot4);
             viewMatrix = newCamToWorld;
             carousel = false;
@@ -1696,10 +1684,8 @@ async function main() {
         e.stopPropagation();
     };
     document.addEventListener('DOMContentLoaded', () => {
-        // 下载按钮颜色更新
         updateDlBtnColor()
 
-        // 失焦或回车立即生效
         document.querySelectorAll('#camPanel input').forEach(inp =>
             inp.addEventListener('change', applyCamPanel)
         );
