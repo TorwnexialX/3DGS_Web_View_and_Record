@@ -185,6 +185,11 @@
 			body.nohf #progress, body.nohf .cube-face {
 				background: #ff9d0d;
 			}
+
+			#camList { background:rgba(0,0,0,.6); border-radius:6px; padding:8px 10px; font-size:12px; }
+			#camUL li { cursor:move; margin:2px 0; user-select:none; }
+			#camUL li.dragging { opacity:.4; }
+			#camUL .del { float:right; cursor:pointer; color:#f88; }
 		</style>
 	</head>
 	<body>
@@ -202,10 +207,25 @@
 			</small>
 		</p>
 
-			<details>
-			<summary>Use mouse or arrow keys to navigate.</summary>
+			<!-- <details>
+			<summary>Use mouse or arrow keys to navigate.</summary> -->
 
-<div id="instructions">movement (arrow keys)
+<!-- Camera List -->
+<div id="camList">
+  <p style="margin:0 0 6px 0;font-weight:bold;">📷 Saved cameras
+    <button id="dlBtn" style="float:right;font-size:11px;
+        background:var(--btn-bg,#ccc); color:var(--btn-fg,#333);
+        border:1px solid #888; padding:2px 6px; border-radius:3px;">
+	⏬ Download
+	</button>
+  </p>
+  <ul id="camUL" ...></ul>
+  <p style="margin:4px 0 0 0;font-size:10px;color:#aaa;">
+    C to save camera info | Drag to sort entries | X to delete an entry
+  </p>
+</div>
+
+<!-- <div id="instructions">movement (arrow keys)
 - left/right arrow keys to strafe side to side
 - up/down arrow keys to move forward/back
 - space to jump
@@ -243,10 +263,34 @@ other
 - drag and drop cameras.json to load cameras
 </div>
 
-		</details>
+		</details> -->
 			
 		</div>
 
+		<!-- 右上角相机参数面板 -->
+		<div id="camPanel" style="position:fixed; top:10px; right:10px;
+			background:rgba(0,0,0,.7); color:#fff; font-size:12px;
+			padding:8px; border-radius:6px; z-index:999;">
+			<div>Position
+				<input id="posX" type="text" step="0.01" style="width:70px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+				<input id="posY" type="text" step="0.01" style="width:70px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+				<input id="posZ" type="text" step="0.01" style="width:70px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+			</div>
+			<div>Rotation (3×3)
+				<table id="rotTbl" style="border-collapse:collapse; margin-top:4px;">
+				<tr><td><input class="rot" id="r00" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td>
+					<td><input class="rot" id="r01" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td>
+					<td><input class="rot" id="r02" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td></tr>
+				<tr><td><input class="rot" id="r10" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td>
+					<td><input class="rot" id="r11" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td>
+					<td><input class="rot" id="r12" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td></tr>
+				<tr><td><input class="rot" id="r20" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td>
+					<td><input class="rot" id="r21" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td>
+					<td><input class="rot" id="r22" type="text" step="0.001" style="width:60px;" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')"></td></tr>
+				</table>
+			</div>
+		</div>
+		
 		<div id="progress"></div>
 
 		<div id="message"></div>
@@ -269,9 +313,9 @@ other
 		<div id="quality">
 			<span id="fps"></span>
 		</div>
-		<div id="caminfo">
+		<!-- <div id="caminfo">
 			<span id="camid"></span>
-		</div>
+		</div> -->
 		<script src="main.js"></script>
 	</body>
 </html>

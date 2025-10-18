@@ -155,6 +155,10 @@ let cameras = [
     },
 ];
 
+let savedCams = [];          // 运行时内存里的相机数组
+const camUL = document.getElementById('camUL');
+let dirty = false;   // 标记 cameras 是否被改动过
+
 let camera = cameras[0];
 
 function getProjectionMatrix(fx, fy, width, height) {
@@ -433,7 +437,7 @@ function createWorker(self) {
             lastVertexCount = vertexCount;
         }
 
-        console.time("sort");
+        // console.time("sort");
         let maxDepth = -Infinity;
         let minDepth = Infinity;
         let sizeList = new Int32Array(vertexCount);
@@ -463,7 +467,7 @@ function createWorker(self) {
         for (let i = 0; i < vertexCount; i++)
             depthIndex[starts0[sizeList[i]]++] = i;
 
-        console.timeEnd("sort");
+        // console.timeEnd("sort");
 
         lastProj = viewProj;
         self.postMessage({ depthIndex, viewProj, vertexCount }, [
@@ -652,6 +656,120 @@ function createWorker(self) {
     };
 }
 
+// Display camera list
+function renderCamList() {
+  camUL.innerHTML = '';
+  savedCams.forEach((cam, idx) => {
+    const li = document.createElement('li');
+    li.draggable = true;
+    li.innerHTML = `<span>${cam.id}</span><span class="del">×</span>`;
+    li.querySelector('.del').onclick = (e) => {
+      e.stopPropagation();
+      savedCams.splice(idx, 1);
+      dirty = true;
+      updateDlBtnColor();
+      renderCamList();
+    };
+    li.onclick = (e) => {
+      if (e.target.classList.contains('del')) return;
+      camera = cam;               // 切到该相机
+      viewMatrix = getViewMatrix(cam);
+      carousel = false;
+    };
+    li.ondragstart = (e) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', idx);
+      li.classList.add('dragging');
+    };
+    li.ondragover = (e) => e.preventDefault();
+    li.ondrop = (e) => {
+      e.preventDefault();
+      const from = +e.dataTransfer.getData('text/plain');
+      const to = idx;
+      if (from === to) return;
+      const [item] = savedCams.splice(from, 1);
+      savedCams.splice(to, 0, item);
+      dirty = true;
+      updateDlBtnColor();
+      renderCamList();
+    };
+    li.ondragend = () => li.classList.remove('dragging');
+    camUL.appendChild(li);
+  });
+}
+
+
+// 根据dirty状态更新下载按钮颜色
+function updateDlBtnColor() {
+  const btn = document.getElementById('dlBtn');
+  if (!btn) return;
+  btn.style.setProperty('--btn-bg', dirty ? '#b7f7ba' : '#eee');   // 高亮/暗
+  btn.style.setProperty('--btn-fg', dirty ? '#000' : '#555');
+}
+
+
+// 用于调整up vector用的工具函数
+function vec3Cross(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0]
+  ];
+}
+function vec3Len(v) {
+  return Math.hypot(v[0], v[1], v[2]);
+}
+function vec3Norm(v) {
+  const l = vec3Len(v); return l > 0 ? v.map(x => x / l) : v;
+}
+
+
+// 读取camera信息到面板
+function updateCamPanel() {
+  const inv = invert4(viewMatrix); // world→camera
+  document.getElementById('posX').value = inv[12].toFixed(3);
+  document.getElementById('posY').value = inv[13].toFixed(3);
+  document.getElementById('posZ').value = inv[14].toFixed(3);
+  // 旋转部分（camera→world 的 3×3 转置）
+  const ids = ['r00','r01','r02','r10','r11','r12','r20','r21','r22'];
+  const mat = [inv[0],inv[4],inv[8], inv[1],inv[5],inv[9], inv[2],inv[6],inv[10]];
+  ids.forEach((id,i)=> document.getElementById(id).value = mat[i].toFixed(3));
+}
+
+
+// apply new camera info
+function applyCamPanel() {
+    console.log("applyCamPanel() called");
+
+  const pos = [
+    +document.getElementById('posX').value,
+    +document.getElementById('posY').value,
+    +document.getElementById('posZ').value
+  ];
+  const rot = [
+    +document.getElementById('r00').value, +document.getElementById('r01').value, +document.getElementById('r02').value,
+    +document.getElementById('r10').value, +document.getElementById('r11').value, +document.getElementById('r12').value,
+    +document.getElementById('r20').value, +document.getElementById('r21').value, +document.getElementById('r22').value
+  ];
+
+  // 正确的 column-major 4×4
+  const camToWorld = [
+    rot[0], rot[3], rot[6], 0,   // 第 1 列
+    rot[1], rot[4], rot[7], 0,   // 第 2 列
+    rot[2], rot[5], rot[8], 0,   // 第 3 列
+    pos[0], pos[1], pos[2], 1    // 第 4 列
+  ];
+
+  viewMatrix = invert4(camToWorld);
+  carousel = false;
+
+  console.log("New viewMatrix:", viewMatrix);
+
+  const viewProj = multiply4(projectionMatrix, viewMatrix);
+
+  console.log("Sending viewProj to worker:", viewProj);
+  worker.postMessage({ view: viewProj });
+}
 const vertexShaderSource = `
 #version 300 es
 precision highp float;
@@ -739,6 +857,18 @@ let viewMatrix = defaultViewMatrix;
 async function main() {
     let carousel = true;
     const params = new URLSearchParams(location.search);
+    
+    // Initialize the camera list file
+    fetch('./cameras.jsonl')
+        .then(r => r.text())
+        .then(txt => {
+            savedCams = txt.split('\n')
+                        .filter(l => l.trim())
+                        .map(l => JSON.parse(l));
+            renderCamList();
+        })
+        .catch(() => { /* 文件不存在就留空列表 */ });
+    
     try {
         viewMatrix = JSON.parse(decodeURIComponent(location.hash.slice(1)));
         carousel = false;
@@ -775,7 +905,7 @@ async function main() {
 
     const canvas = document.getElementById("canvas");
     const fps = document.getElementById("fps");
-    const camid = document.getElementById("camid");
+    // const camid = document.getElementById("camid");
 
     let projectionMatrix;
 
@@ -920,6 +1050,29 @@ async function main() {
     let activeKeys = [];
     let currentCameraIndex = 0;
 
+    // 关闭窗口触发下载
+    window.addEventListener('beforeunload', (e) => {
+        if (!dirty) return;          // 无改动直接放行
+        e.preventDefault();          // 现代浏览器必需
+        e.returnValue = '';          // 旧浏览器兼容
+    });
+
+    // 保存按钮
+    document.getElementById('dlBtn').addEventListener('click', () => {
+        const blob = new Blob(
+            [savedCams.map(c => JSON.stringify(c)).join('\n') + '\n'],
+            { type: 'application/jsonl' }
+        );
+        const a = Object.assign(document.createElement('a'), {
+            href: URL.createObjectURL(blob),
+            download: 'cameras.jsonl'
+        });
+        a.click();
+        URL.revokeObjectURL(a.href);
+        dirty = false;
+        updateDlBtnColor();
+    });
+    
     window.addEventListener("keydown", (e) => {
         // if (document.activeElement != document.body) return;
         carousel = false;
@@ -938,17 +1091,80 @@ async function main() {
             currentCameraIndex = (currentCameraIndex + 1) % cameras.length;
             viewMatrix = getViewMatrix(cameras[currentCameraIndex]);
         }
-        camid.innerText = "cam  " + currentCameraIndex;
+        // camid.innerText = "cam  " + currentCameraIndex;
         if (e.code == "KeyV") {
             location.hash =
                 "#" +
                 JSON.stringify(
                     viewMatrix.map((k) => Math.round(k * 100) / 100),
                 );
-            camid.innerText = "";
+            // camid.innerText = "";
         } else if (e.code === "KeyP") {
             carousel = true;
-            camid.innerText = "";
+            // camid.innerText = "";
+        } else if (e.code === 'KeyC') { // save camera state
+            const now = new Date();
+            const id = now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0')
+                        + '_' + String(now.getHours()).padStart(2,'0')
+                        + String(now.getMinutes()).padStart(2,'0')
+                        + String(now.getSeconds()).padStart(2,'0');
+            // 从当前 viewMatrix 反算 position & rotation
+            const inv = invert4(viewMatrix);
+            const pos = [inv[12], inv[13], inv[14]];
+            const rot3x3 = [  // 取左上 3×3 再转置（viewMatrix 是 world→camera）
+                inv[0], inv[4], inv[8],
+                inv[1], inv[5], inv[9],
+                inv[2], inv[6], inv[10],
+            ];
+            const newCam = {
+                id: id,
+                width: camera.width  || 1959,
+                height: camera.height || 1090,
+                position: pos,
+                rotation: [
+                [rot3x3[0], rot3x3[1], rot3x3[2]],
+                [rot3x3[3], rot3x3[4], rot3x3[5]],
+                [rot3x3[6], rot3x3[7], rot3x3[8]],
+                ],
+                fy: camera.fy || 1164.66,
+                fx: camera.fx || 1159.58,
+            };
+            savedCams.push(newCam);
+            dirty = true;
+            updateDlBtnColor();
+            renderCamList();
+        } else if (e.code === 'KeyU') {           // 按 U 对齐 up
+            const inv     = invert4(viewMatrix);  // world→camera
+            const pos     = [inv[12], inv[13], inv[14]];
+            let   up      = [inv[4], inv[5], inv[6]]; // 当前相机 up（已归一）
+            // 1. 找绝对值最大轴
+            const ax = Math.abs(up[0]), ay = Math.abs(up[1]), az = Math.abs(up[2]);
+            let newUp;
+            if (ax >= ay && ax >= az) newUp = [Math.sign(up[0]), 0, 0];
+            else if (ay >= az)       newUp = [0, Math.sign(up[1]), 0];
+            else                     newUp = [0, 0, Math.sign(up[2])];
+
+            // 2. 构造新基：forward 粗略沿原 -Z（可改），right = forward × up
+            let roughFwd = [inv[8], inv[9], inv[10]]; // 原 forward 反方向
+            let newRight = vec3Cross(roughFwd, newUp);
+            if (vec3Len(newRight) < 1e-6) { // 平行时 fallback
+                roughFwd = [1, 0, 0];
+                newRight = vec3Cross(roughFwd, newUp);
+            }
+            newRight = vec3Norm(newRight);
+            const newFwd = vec3Cross(newUp, newRight); // 确保三轴正交
+
+            // 3. 拼成 world→camera 旋转矩阵（4×4）
+            const newRot4 = [
+                newRight[0], newRight[1], newRight[2], 0,
+                newUp[0],    newUp[1],    newUp[2],    0,
+                newFwd[0],   newFwd[1],   newFwd[2],   0,
+                pos[0],      pos[1],      pos[2],      1
+            ];
+            // 4. 位置保持，求逆得到 camera→world（即 viewMatrix）
+            const newCamToWorld = invert4(newRot4);
+            viewMatrix = newCamToWorld;
+            carousel = false;
         }
     });
     window.addEventListener("keyup", (e) => {
@@ -1186,32 +1402,32 @@ async function main() {
             activeKeys.includes("ShiftLeft") ||
             activeKeys.includes("ShiftRight");
 
-        if (activeKeys.includes("ArrowUp")) {
+        if (activeKeys.includes("KeyW")) {
             if (shiftKey) {
                 inv = translate4(inv, 0, -0.03, 0);
             } else {
                 inv = translate4(inv, 0, 0, 0.1);
             }
         }
-        if (activeKeys.includes("ArrowDown")) {
+        if (activeKeys.includes("KeyS")) {
             if (shiftKey) {
                 inv = translate4(inv, 0, 0.03, 0);
             } else {
                 inv = translate4(inv, 0, 0, -0.1);
             }
         }
-        if (activeKeys.includes("ArrowLeft"))
+        if (activeKeys.includes("KeyA"))
             inv = translate4(inv, -0.03, 0, 0);
-        //
-        if (activeKeys.includes("ArrowRight"))
+
+        if (activeKeys.includes("KeyD"))
             inv = translate4(inv, 0.03, 0, 0);
-        // inv = rotate4(inv, 0.01, 0, 1, 0);
-        if (activeKeys.includes("KeyA")) inv = rotate4(inv, -0.01, 0, 1, 0);
-        if (activeKeys.includes("KeyD")) inv = rotate4(inv, 0.01, 0, 1, 0);
-        if (activeKeys.includes("KeyQ")) inv = rotate4(inv, 0.01, 0, 0, 1);
-        if (activeKeys.includes("KeyE")) inv = rotate4(inv, -0.01, 0, 0, 1);
-        if (activeKeys.includes("KeyW")) inv = rotate4(inv, 0.005, 1, 0, 0);
-        if (activeKeys.includes("KeyS")) inv = rotate4(inv, -0.005, 1, 0, 0);
+
+        if (activeKeys.includes("KeyQ")) inv = rotate4(inv, -0.01, 0, 1, 0);
+        if (activeKeys.includes("KeyE")) inv = rotate4(inv, 0.01, 0, 1, 0);
+        if (activeKeys.includes("ArrowRight")) inv = rotate4(inv, 0.01, 0, 0, 1);
+        if (activeKeys.includes("ArrowLeft")) inv = rotate4(inv, -0.01, 0, 0, 1);
+        if (activeKeys.includes("ArrowUp")) inv = rotate4(inv, 0.005, 1, 0, 0);
+        if (activeKeys.includes("ArrowDown")) inv = rotate4(inv, -0.005, 1, 0, 0);
 
         const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
         let isJumping = activeKeys.includes("Space");
@@ -1373,8 +1589,9 @@ async function main() {
         }
         fps.innerText = Math.round(avgFps) + " fps";
         if (isNaN(currentCameraIndex)) {
-            camid.innerText = "";
+            // camid.innerText = "";
         }
+        updateCamPanel();
         lastFrame = now;
         requestAnimationFrame(frame);
     };
@@ -1435,6 +1652,16 @@ async function main() {
         e.preventDefault();
         e.stopPropagation();
     };
+    document.addEventListener('DOMContentLoaded', () => {
+        // 下载按钮颜色更新
+        updateDlBtnColor()
+
+        // 失焦或回车立即生效
+        document.querySelectorAll('#camPanel input').forEach(inp =>
+            inp.addEventListener('change', applyCamPanel)
+        );
+        document.getElementById('applyCam').addEventListener('click', applyCamPanel);
+    });
     document.addEventListener("dragenter", preventDefault);
     document.addEventListener("dragover", preventDefault);
     document.addEventListener("dragleave", preventDefault);
@@ -1476,6 +1703,7 @@ async function main() {
             });
         }
     }
+    updateCamPanel(); 
 }
 
 main().catch((err) => {
